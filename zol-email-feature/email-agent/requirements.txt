@@ -1,0 +1,15 @@
+# ZOL Email Agent Dependencies
+
+# Database
+psycopg2-binary>=2.9.9
+
+# Google Gmail API
+google-auth-oauthlib>=1.2.0
+google-auth-httplib2>=0.2.0
+google-api-python-client>=2.111.0
+
+# OpenAI
+openai>=1.6.0
+
+# Environment
+python-dotenv>=1.0.0

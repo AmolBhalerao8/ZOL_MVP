@@ -1,0 +1,15 @@
+__pycache__
+*.pyc
+*.pyo
+.env
+.env.local
+*.log
+.git
+.gitignore
+README.md
+*.md
+.vscode
+token.json
+credentials.json
+venv
+.venv
