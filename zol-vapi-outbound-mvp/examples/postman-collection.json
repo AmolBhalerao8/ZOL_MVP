@@ -1,0 +1,194 @@
+{
+  "info": {
+    "name": "ZOL Vapi Outbound MVP",
+    "description": "API collection for ZOL Vapi Outbound MVP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "apiKey",
+      "value": "your_api_key_here"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/health"
+      }
+    },
+    {
+      "name": "Get Metrics",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/metrics"
+      }
+    },
+    {
+      "name": "Upload CSV",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/upload-csv",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "leads.csv"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get All Leads",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/leads?page=1&limit=20",
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Leads by State",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/leads?state=new&page=1&limit=20",
+          "query": [
+            { "key": "state", "value": "new" },
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Single Lead",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/leads/:id"
+      }
+    },
+    {
+      "name": "Update Lead State",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/leads/:id",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"state\": \"booked\",\n  \"appointmentNotes\": \"Scheduled for Monday 10am\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get Upload Batches",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/batches"
+      }
+    },
+    {
+      "name": "Unsubscribe",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/unsubscribe",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"+15551234567\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Webhook - No Answer",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webhooks/vapi",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-KEY", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"no_answer\",\n  \"call_id\": \"call_abc123\",\n  \"timestamp\": \"2024-01-01T12:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Webhook - Call Completed",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webhooks/vapi",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-KEY", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"call.completed\",\n  \"call_id\": \"call_abc123\",\n  \"recording_url\": \"https://storage.vapi.ai/recordings/abc123.mp3\",\n  \"timestamp\": \"2024-01-01T12:05:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Webhook - Transcript Ready",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webhooks/vapi",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-KEY", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"transcript.ready\",\n  \"call_id\": \"call_abc123\",\n  \"transcript\": \"Hi, this is John from the dealership. I'm calling about the Toyota Camry you were interested in. Customer: Yes, I'd like to schedule a test drive for tomorrow at 10am. Agent: Perfect, I'll book that appointment for you.\",\n  \"timestamp\": \"2024-01-01T12:06:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Webhook - SMS Reply",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webhooks/vapi",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-KEY", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"sms.reply\",\n  \"from\": \"+15551234567\",\n  \"message\": \"Yes, I'm interested! Can I come in Saturday?\",\n  \"timestamp\": \"2024-01-01T14:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Webhook - SMS STOP",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/webhooks/vapi",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-KEY", "value": "{{apiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"sms.reply\",\n  \"from\": \"+15551234567\",\n  \"message\": \"STOP\",\n  \"timestamp\": \"2024-01-01T14:00:00Z\"\n}"
+        }
+      }
+    }
+  ]
+}

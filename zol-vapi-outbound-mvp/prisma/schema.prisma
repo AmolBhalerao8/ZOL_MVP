@@ -1,0 +1,141 @@
+// Prisma schema for ZOL Vapi Outbound MVP
+// This schema defines the lead management system with full tracking of
+// call attempts, SMS fallbacks, transcripts, and recordings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Lead states/folders for disposition tracking
+enum LeadState {
+  new
+  queued
+  calling
+  contacted
+  booked
+  no_answer
+  sms_sent
+  sms_replied
+  not_interested
+}
+
+// Main leads table - stores all lead information and call tracking
+model Lead {
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String
+  email           String?   // Lead's email address for email outreach
+  phone           String    // Original phone number as provided
+  phoneE164       String    @map("phone_e164") // Normalized E.164 format
+  preferredCar    String?   @map("preferred_car")
+  priceRange      String?   @map("price_range")
+  preferredTime   String?   @map("preferred_time")
+  
+  // Compliance
+  consentForCall  Boolean   @default(true) @map("consent_for_call")
+  consentCapturedAt DateTime? @map("consent_captured_at")
+  
+  // Call tracking
+  attempts        Int       @default(0)
+  state           LeadState @default(new)
+  vapiCallId      String?   @map("vapi_call_id")
+  recordingUrl    String?   @map("recording_url")
+  transcript      String?   @db.Text
+  
+  // Appointment data (extracted from NLU)
+  appointmentDate DateTime? @map("appointment_date")
+  appointmentNotes String?  @map("appointment_notes") @db.Text
+  
+  // Retry scheduling
+  nextAttemptAt   DateTime? @map("next_attempt_at")
+  lastAttemptAt   DateTime? @map("last_attempt_at")
+  
+  // Email outreach tracking
+  emailSent       Boolean   @default(false) @map("email_sent")
+  emailThreadId   String?   @map("email_thread_id")
+  emailLastMsgId  String?   @map("email_last_msg_id")
+  emailSentAt     DateTime? @map("email_sent_at")
+  emailFollowups  Int       @default(0) @map("email_followups")
+  emailState      String?   @map("email_state") // waiting, replied, done
+  
+  // Metadata
+  batchId         String?   @map("batch_id") @db.Uuid // Links leads from same CSV upload
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  
+  // Relations
+  smsMessages     SmsMessage[]
+  callEvents      CallEvent[]
+  
+  @@index([state])
+  @@index([phoneE164])
+  @@index([batchId])
+  @@index([nextAttemptAt])
+  @@index([state, emailSent]) // For email agent queries
+  @@map("leads")
+}
+
+// SMS message tracking for fallback and replies
+model SmsMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  leadId      String   @map("lead_id") @db.Uuid
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  direction   String   // 'outbound' or 'inbound'
+  messageId   String?  @map("message_id") // Provider message ID
+  body        String   @db.Text
+  status      String?  // sent, delivered, failed, received
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  @@index([leadId])
+  @@map("sms_messages")
+}
+
+// Call event log for webhook events and debugging
+model CallEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  leadId      String   @map("lead_id") @db.Uuid
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  
+  vapiCallId  String   @map("vapi_call_id")
+  eventType   String   @map("event_type") // no_answer, call.completed, transcript.ready, etc.
+  payload     Json     // Full webhook payload for debugging
+  
+  createdAt   DateTime @default(now()) @map("created_at")
+  
+  @@index([leadId])
+  @@index([vapiCallId])
+  @@map("call_events")
+}
+
+// Batch tracking for CSV uploads
+model UploadBatch {
+  id            String   @id @default(uuid()) @db.Uuid
+  filename      String?
+  totalLeads    Int      @map("total_leads")
+  processedLeads Int     @default(0) @map("processed_leads")
+  failedLeads   Int      @default(0) @map("failed_leads")
+  status        String   @default("processing") // processing, completed, failed
+  
+  createdAt     DateTime @default(now()) @map("created_at")
+  completedAt   DateTime? @map("completed_at")
+  
+  @@map("upload_batches")
+}
+
+// Metrics tracking for observability
+model Metric {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  value     Float
+  tags      Json?
+  timestamp DateTime @default(now())
+  
+  @@index([name, timestamp])
+  @@map("metrics")
+}

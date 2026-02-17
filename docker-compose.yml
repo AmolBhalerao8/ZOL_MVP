@@ -1,0 +1,55 @@
+# ZOL MVP - Docker Compose for Local Testing
+# Use this to test all services together before deploying to GCP
+
+version: '3.8'
+
+services:
+  # API Server
+  server:
+    build:
+      context: ./zol-vapi-outbound-mvp
+      dockerfile: Dockerfile
+    ports:
+      - "3000:8080"
+    environment:
+      - NODE_ENV=production
+      - PORT=8080
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - VAPI_API_KEY=${VAPI_API_KEY}
+      - VAPI_PHONE_NUMBER_ID=${VAPI_PHONE_NUMBER_ID}
+      - VAPI_ASSISTANT_ID=${VAPI_ASSISTANT_ID}
+      - BASE_URL=${BASE_URL}
+    depends_on:
+      - worker
+    restart: unless-stopped
+
+  # BullMQ Worker
+  worker:
+    build:
+      context: ./zol-vapi-outbound-mvp
+      dockerfile: Dockerfile.worker
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - VAPI_API_KEY=${VAPI_API_KEY}
+      - VAPI_PHONE_NUMBER_ID=${VAPI_PHONE_NUMBER_ID}
+      - VAPI_ASSISTANT_ID=${VAPI_ASSISTANT_ID}
+      - BASE_URL=${BASE_URL}
+    restart: unless-stopped
+
+  # Email Agent
+  email-agent:
+    build:
+      context: ./zol-email-feature/email-agent
+      dockerfile: Dockerfile
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - EMAIL_ADDRESS=${EMAIL_ADDRESS}
+    volumes:
+      # Mount credentials for Gmail API (needed for OAuth)
+      - ./zol-email-feature/email-agent/credentials.json:/app/credentials.json:ro
+      - ./zol-email-feature/email-agent/token.json:/app/token.json
+    restart: unless-stopped

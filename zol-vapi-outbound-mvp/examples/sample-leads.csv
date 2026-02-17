@@ -1,0 +1,13 @@
+name,email,phone,preferred_car,price_range,preferred_time,consent_for_call
+John Doe,john.doe@example.com,555-123-4567,Toyota Camry,$25000-$30000,Morning,TRUE
+Jane Smith,jane.smith@example.com,(555) 987-6543,Honda Accord,$20000-$25000,Afternoon,yes
+Bob Johnson,bob.johnson@example.com,5551112222,Ford F-150,$35000-$45000,Evening,TRUE
+Alice Williams,alice.w@example.com,+1 555 333 4444,Tesla Model 3,$40000-$50000,Anytime,1
+Charlie Brown,charlie.b@example.com,555.444.5555,Chevrolet Silverado,$30000-$40000,Weekend,TRUE
+Diana Ross,diana.ross@example.com,1-555-666-7777,BMW X5,$50000-$60000,Morning,yes
+Edward Norton,edward.n@example.com,555 777 8888,Mercedes C-Class,$45000-$55000,Afternoon,TRUE
+Fiona Apple,fiona.apple@example.com,(555)888-9999,Audi A4,$40000-$50000,Evening,TRUE
+George Lucas,george.lucas@example.com,555-999-0000,Lexus RX,$45000-$55000,Anytime,yes
+Helen Hunt,helen.hunt@example.com,555-000-1111,Porsche Cayenne,$70000-$80000,Morning,TRUE
+Amol,bhaleraoamol04@gmail.com,530-717-9645,Corvet,$100000-$200000,Evening,TRUE
+ZaZ,ezaz@scopiclegal.com,530-715-5487,Corvet,$100000-$200000,Evening,TRUE

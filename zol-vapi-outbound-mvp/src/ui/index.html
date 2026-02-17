@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZOL Lead Management Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    .state-new { background-color: #dbeafe; color: #1e40af; }
+    .state-queued { background-color: #fef3c7; color: #92400e; }
+    .state-calling { background-color: #fce7f3; color: #9d174d; }
+    .state-contacted { background-color: #d1fae5; color: #065f46; }
+    .state-booked { background-color: #10b981; color: white; }
+    .state-no_answer { background-color: #fee2e2; color: #991b1b; }
+    .state-sms_sent { background-color: #e0e7ff; color: #3730a3; }
+    .state-sms_replied { background-color: #c7d2fe; color: #4338ca; }
+    .state-not_interested { background-color: #f3f4f6; color: #6b7280; }
+  </style>
+</head>
+<body class="bg-gray-50">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback } = React;
+
+    // API base URL - change for production
+    const API_BASE = '/api';
+
+    // Lead states for filtering
+    const LEAD_STATES = [
+      'all', 'new', 'queued', 'calling', 'contacted', 'booked', 
+      'no_answer', 'sms_sent', 'sms_replied', 'not_interested'
+    ];
+
+    // State badge component
+    function StateBadge({ state }) {
+      return (
+        <span className={`px-2 py-1 rounded-full text-xs font-medium state-${state}`}>
+          {state.replace('_', ' ')}
+        </span>
+      );
+    }
+
+    // File upload component
+    function CsvUpload({ onUploadSuccess }) {
+      const [uploading, setUploading] = useState(false);
+      const [dragActive, setDragActive] = useState(false);
+      const [result, setResult] = useState(null);
+
+      const handleUpload = async (file) => {
+        if (!file || !file.name.endsWith('.csv')) {
+          alert('Please select a CSV file');
+          return;
+        }
+
+        setUploading(true);
+        setResult(null);
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+          const response = await fetch(`${API_BASE}/upload-csv`, {
+            method: 'POST',
+            body: formData,
+          });
+
+          const data = await response.json();
+
+          if (response.ok) {
+            setResult({
+              success: true,
+              message: data.message,
+              validLeads: data.validLeads,
+              invalidRows: data.invalidRows,
+            });
+            onUploadSuccess?.();
+          } else {
+            setResult({
+              success: false,
+              message: data.error || 'Upload failed',
+            });
+          }
+        } catch (error) {
+          setResult({
+            success: false,
+            message: 'Network error: ' + error.message,
+          });
+        } finally {
+          setUploading(false);
+        }
+      };
+
+      const handleDrop = (e) => {
+        e.preventDefault();
+        setDragActive(false);
+        const file = e.dataTransfer.files[0];
+        handleUpload(file);
+      };
+
+      const handleDragOver = (e) => {
+        e.preventDefault();
+        setDragActive(true);
+      };
+
+      const handleDragLeave = () => {
+        setDragActive(false);
+      };
+
+      return (
+        <div className="bg-white rounded-lg shadow p-6 mb-6">
+          <h2 className="text-lg font-semibold mb-4">
+            <i className="fas fa-upload mr-2"></i>Upload Leads CSV
+          </h2>
+          
+          <div
+            className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+              dragActive ? 'border-blue-500 bg-blue-50' : 'border-gray-300'
+            }`}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+          >
+            <i className="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-4"></i>
+            <p className="text-gray-600 mb-4">
+              Drag and drop your CSV file here, or click to select
+            </p>
+            <input
+              type="file"
+              accept=".csv"
+              onChange={(e) => handleUpload(e.target.files[0])}
+              className="hidden"
+              id="csv-input"
+            />
+            <label
+              htmlFor="csv-input"
+              className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg cursor-pointer hover:bg-blue-700 transition-colors"
+            >
+              {uploading ? 'Uploading...' : 'Select CSV File'}
+            </label>
+          </div>
+
+          {result && (
+            <div className={`mt-4 p-4 rounded-lg ${
+              result.success ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'
+            }`}>
+              <p className="font-medium">{result.message}</p>
+              {result.success && (
+                <p className="text-sm mt-1">
+                  Valid leads: {result.validLeads} | Invalid rows: {result.invalidRows}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 text-sm text-gray-500">
+            <p className="font-medium">CSV Format:</p>
+            <code className="block bg-gray-100 p-2 rounded mt-1 text-xs">
+              name,phone,preferred_car,price_range,preferred_time,consent_for_call
+            </code>
+          </div>
+        </div>
+      );
+    }
+
+    // Lead table component
+    function LeadTable({ leads, onRefresh, selectedLead, onSelectLead }) {
+      return (
+        <div className="bg-white rounded-lg shadow overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Phone</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Car</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">State</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Attempts</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Recording</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {leads.map((lead) => (
+                  <tr 
+                    key={lead.id} 
+                    className={`hover:bg-gray-50 cursor-pointer ${
+                      selectedLead?.id === lead.id ? 'bg-blue-50' : ''
+                    }`}
+                    onClick={() => onSelectLead(lead)}
+                  >
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="font-medium text-gray-900">{lead.name}</div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-500">
+                      {lead.phoneE164}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-500">
+                      {lead.preferredCar || '-'}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <StateBadge state={lead.state} />
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap text-gray-500">
+                      {lead.attempts}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {lead.recordingUrl ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.open(lead.recordingUrl, '_blank');
+                          }}
+                          className="text-blue-600 hover:text-blue-800"
+                        >
+                          <i className="fas fa-play-circle"></i> Play
+                        </button>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectLead(lead);
+                        }}
+                        className="text-blue-600 hover:text-blue-800 mr-2"
+                      >
+                        <i className="fas fa-eye"></i>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {leads.length === 0 && (
+                  <tr>
+                    <td colSpan="7" className="px-4 py-8 text-center text-gray-500">
+                      No leads found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    // Lead detail panel
+    function LeadDetail({ lead, onClose, onUpdate }) {
+      if (!lead) return null;
+
+      const [editing, setEditing] = useState(false);
+      const [state, setState] = useState(lead.state);
+
+      const handleSave = async () => {
+        try {
+          const response = await fetch(`${API_BASE}/leads/${lead.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state }),
+          });
+
+          if (response.ok) {
+            onUpdate?.();
+            setEditing(false);
+          }
+        } catch (error) {
+          alert('Failed to update lead');
+        }
+      };
+
+      return (
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex justify-between items-start mb-4">
+            <h2 className="text-lg font-semibold">{lead.name}</h2>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+              <i className="fas fa-times"></i>
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm text-gray-500">Phone</label>
+              <p className="font-medium">{lead.phoneE164}</p>
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">Preferred Car</label>
+              <p className="font-medium">{lead.preferredCar || '-'}</p>
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">Price Range</label>
+              <p className="font-medium">{lead.priceRange || '-'}</p>
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">Preferred Time</label>
+              <p className="font-medium">{lead.preferredTime || '-'}</p>
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">State</label>
+              {editing ? (
+                <select
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                  className="block w-full mt-1 border rounded px-3 py-2"
+                >
+                  {LEAD_STATES.filter(s => s !== 'all').map((s) => (
+                    <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="mt-1">
+                  <StateBadge state={lead.state} />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">Attempts</label>
+              <p className="font-medium">{lead.attempts}</p>
+            </div>
+
+            <div>
+              <label className="text-sm text-gray-500">Consent for Call</label>
+              <p className="font-medium">
+                {lead.consentForCall ? (
+                  <span className="text-green-600"><i className="fas fa-check"></i> Yes</span>
+                ) : (
+                  <span className="text-red-600"><i className="fas fa-times"></i> No</span>
+                )}
+              </p>
+            </div>
+
+            {lead.recordingUrl && (
+              <div>
+                <label className="text-sm text-gray-500">Recording</label>
+                <audio controls className="w-full mt-1">
+                  <source src={lead.recordingUrl} type="audio/mpeg" />
+                </audio>
+              </div>
+            )}
+
+            {lead.transcript && (
+              <div>
+                <label className="text-sm text-gray-500">Transcript</label>
+                <div className="mt-1 p-3 bg-gray-50 rounded text-sm max-h-48 overflow-y-auto">
+                  {lead.transcript}
+                </div>
+              </div>
+            )}
+
+            {lead.smsMessages && lead.smsMessages.length > 0 && (
+              <div>
+                <label className="text-sm text-gray-500">SMS History</label>
+                <div className="mt-1 space-y-2">
+                  {lead.smsMessages.map((sms) => (
+                    <div
+                      key={sms.id}
+                      className={`p-2 rounded text-sm ${
+                        sms.direction === 'outbound' ? 'bg-blue-50' : 'bg-green-50'
+                      }`}
+                    >
+                      <span className="text-xs text-gray-500">
+                        {sms.direction === 'outbound' ? 'Sent' : 'Received'}
+                      </span>
+                      <p>{sms.body}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-4">
+              {editing ? (
+                <>
+                  <button
+                    onClick={handleSave}
+                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                  >
+                    Save
+                  </button>
+                  <button
+                    onClick={() => setEditing(false)}
+                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => setEditing(true)}
+                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                >
+                  <i className="fas fa-edit mr-1"></i> Edit State
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Metrics component
+    function Metrics({ metrics }) {
+      if (!metrics) return null;
+
+      return (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white rounded-lg shadow p-4">
+            <div className="text-2xl font-bold text-blue-600">
+              {metrics.leads?.total || 0}
+            </div>
+            <div className="text-sm text-gray-500">Total Leads</div>
+          </div>
+          <div className="bg-white rounded-lg shadow p-4">
+            <div className="text-2xl font-bold text-green-600">
+              {metrics.callsAttemptedToday || 0}
+            </div>
+            <div className="text-sm text-gray-500">Calls Today</div>
+          </div>
+          <div className="bg-white rounded-lg shadow p-4">
+            <div className="text-2xl font-bold text-purple-600">
+              {metrics.leads?.byState?.booked || 0}
+            </div>
+            <div className="text-sm text-gray-500">Booked</div>
+          </div>
+          <div className="bg-white rounded-lg shadow p-4">
+            <div className="text-2xl font-bold text-yellow-600">
+              {metrics.queues?.callScheduler?.waiting || 0}
+            </div>
+            <div className="text-sm text-gray-500">Queued Calls</div>
+          </div>
+        </div>
+      );
+    }
+
+    // Main App component
+    function App() {
+      const [leads, setLeads] = useState([]);
+      const [metrics, setMetrics] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [stateFilter, setStateFilter] = useState('all');
+      const [selectedLead, setSelectedLead] = useState(null);
+      const [page, setPage] = useState(1);
+      const [totalPages, setTotalPages] = useState(1);
+
+      const fetchLeads = useCallback(async () => {
+        try {
+          const params = new URLSearchParams({ page, limit: 20 });
+          if (stateFilter !== 'all') {
+            params.append('state', stateFilter);
+          }
+
+          const response = await fetch(`${API_BASE}/leads?${params}`);
+          const data = await response.json();
+
+          setLeads(data.leads || []);
+          setTotalPages(data.pagination?.totalPages || 1);
+        } catch (error) {
+          console.error('Failed to fetch leads:', error);
+        } finally {
+          setLoading(false);
+        }
+      }, [page, stateFilter]);
+
+      const fetchMetrics = useCallback(async () => {
+        try {
+          const response = await fetch(`${API_BASE}/metrics`);
+          const data = await response.json();
+          setMetrics(data);
+        } catch (error) {
+          console.error('Failed to fetch metrics:', error);
+        }
+      }, []);
+
+      useEffect(() => {
+        fetchLeads();
+        fetchMetrics();
+
+        // Refresh every 10 seconds
+        const interval = setInterval(() => {
+          fetchLeads();
+          fetchMetrics();
+        }, 10000);
+
+        return () => clearInterval(interval);
+      }, [fetchLeads, fetchMetrics]);
+
+      const handleRefresh = () => {
+        fetchLeads();
+        fetchMetrics();
+      };
+
+      return (
+        <div className="min-h-screen">
+          {/* Header */}
+          <header className="bg-white shadow">
+            <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+              <h1 className="text-2xl font-bold text-gray-900">
+                <i className="fas fa-phone-volume mr-2 text-blue-600"></i>
+                ZOL Lead Management
+              </h1>
+              <button
+                onClick={handleRefresh}
+                className="px-4 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200"
+              >
+                <i className="fas fa-sync-alt mr-1"></i> Refresh
+              </button>
+            </div>
+          </header>
+
+          {/* Main content */}
+          <main className="max-w-7xl mx-auto px-4 py-6">
+            <Metrics metrics={metrics} />
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Left column - Upload and filters */}
+              <div className="lg:col-span-2 space-y-6">
+                <CsvUpload onUploadSuccess={handleRefresh} />
+
+                {/* Filters */}
+                <div className="bg-white rounded-lg shadow p-4">
+                  <div className="flex flex-wrap gap-2">
+                    {LEAD_STATES.map((state) => (
+                      <button
+                        key={state}
+                        onClick={() => {
+                          setStateFilter(state);
+                          setPage(1);
+                        }}
+                        className={`px-3 py-1 rounded-full text-sm ${
+                          stateFilter === state
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        }`}
+                      >
+                        {state === 'all' ? 'All' : state.replace('_', ' ')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Lead table */}
+                {loading ? (
+                  <div className="text-center py-8">
+                    <i className="fas fa-spinner fa-spin text-2xl text-gray-400"></i>
+                  </div>
+                ) : (
+                  <>
+                    <LeadTable
+                      leads={leads}
+                      onRefresh={handleRefresh}
+                      selectedLead={selectedLead}
+                      onSelectLead={setSelectedLead}
+                    />
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                      <div className="flex justify-center gap-2">
+                        <button
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          disabled={page === 1}
+                          className="px-3 py-1 bg-gray-100 rounded disabled:opacity-50"
+                        >
+                          Previous
+                        </button>
+                        <span className="px-3 py-1">
+                          Page {page} of {totalPages}
+                        </span>
+                        <button
+                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={page === totalPages}
+                          className="px-3 py-1 bg-gray-100 rounded disabled:opacity-50"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Right column - Lead detail */}
+              <div>
+                {selectedLead ? (
+                  <LeadDetail
+                    lead={selectedLead}
+                    onClose={() => setSelectedLead(null)}
+                    onUpdate={handleRefresh}
+                  />
+                ) : (
+                  <div className="bg-white rounded-lg shadow p-6 text-center text-gray-500">
+                    <i className="fas fa-user text-4xl mb-4"></i>
+                    <p>Select a lead to view details</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    // Render the app
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
